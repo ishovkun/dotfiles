@@ -682,10 +682,10 @@ instead."
       ;; The underline position equals -(box-pad) to land at the box bottom edge.
       (let* ((box-pad (max 4 (round (* (frame-char-height) height 0.27))))
              (box-pad- (- box-pad)))
-      (if (memq 'catppuccin custom-enabled-themes)
+      (if (seq-intersection '(catppuccin nord) custom-enabled-themes)
           (progn
-            ;; Clear color and box overrides left by another theme.  The
-            ;; Catppuccin theme owns those attributes; this hook owns metrics.
+            ;; Clear color and box overrides left by another theme.  These
+            ;; themes define their own tab colors; this hook owns metrics.
             (dolist (face faces)
               (face-spec-recalc face nil))
             (set-face-attribute 'tab-line nil

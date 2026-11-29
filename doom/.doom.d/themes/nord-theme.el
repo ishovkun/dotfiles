@@ -25,6 +25,12 @@
       (aurora-orange    (if (true-color-p) "#d08770" "#5fafff"))
       (aurora-yellow    (if (true-color-p) "#ebcb8b" "#5fafff"))
       (aurora-pink    (if (true-color-p) "#b48dac" "#5fafff"))
+      ;; Ported from catppuccin's Zed-style chrome (tabs, breadcrumbs, links).
+      ;; nord3 is the official border grey; `muted' and `muted-light' stand in
+      ;; for catppuccin's overlay1/overlay2, which Nord has no exact match for.
+      (polar-night-border "#4c566a")  ; tab borders and separators (surface1)
+      (muted              "#7b88a1")  ; links, breadcrumb trail     (overlay1)
+      (muted-light        "#8f9bb3")  ; breadcrumb base, imenu path (overlay2)
       ;;
       (bg                  polar-night)               ;; main background
       (bg-light            polar-night-light)         ;; lighter than main
@@ -149,7 +155,33 @@
    ;; linum
    `(line-number ((,class (:box (:line-width 1 :color ,bg) :bold t :foreground ,comment :background ,bg))))
    `(line-number-current-line ((,class (:box (:line-width 1 :color ,bg) :bold t :foreground ,keyword :background ,bg ))))
-   `(header-line ((,class (:bold t :background ,bg))))
+   ;; Zed's breadcrumb row is about 1.4x its tab row.  Keep the glyphs centered
+   ;; in that space and place the focused rule below the font descent, so
+   ;; descenders never collide with it.
+   `(header-line ((,class (:foreground ,fg :background ,bg
+                           :weight normal :extend t
+                           :box (:line-width (1 . 10) :color ,bg)
+                           :overline nil
+                           :underline (:color ,frost-light-blue :style line
+                                       :position -8)))))
+   `(header-line-highlight
+     ((,class (:inherit header-line
+               :foreground ,fg-bright :background ,bg-light))))
+   `(breadcrumb-face
+     ((,class (:inherit header-line :foreground ,muted))))
+   `(breadcrumb-project-crumbs-face
+     ((,class (:inherit breadcrumb-face :foreground ,muted))))
+   `(breadcrumb-project-base-face
+     ((,class (:inherit breadcrumb-project-crumbs-face
+               :foreground ,muted-light))))
+   `(breadcrumb-project-leaf-face
+     ((,class (:inherit breadcrumb-project-crumbs-face
+               :foreground ,fg-bright :weight normal))))
+   `(breadcrumb-imenu-crumbs-face
+     ((,class (:inherit breadcrumb-face :foreground ,muted-light))))
+   `(breadcrumb-imenu-leaf-face
+     ((,class (:inherit breadcrumb-imenu-crumbs-face
+               :foreground ,frost-light-blue :weight normal))))
    ;; `(company-tooltip-selection ((,class (:box (:line-width 1 :color ,bg) :bold t :foreground ,fg-bright :background ,bg-light))))
    ;; lsp
    '(cquery-sem-global-variable-face ((t (:underline t :weight extra-bold))))
@@ -164,7 +196,8 @@
    `(vertical-border ((,class (:foreground ,bg-dark :background ,bg-dark))))
    `(minibuffer-prompt ((,class (:bold t :foreground ,keyword, :background ,bg))))
    `(default-italic ((,class (:italic t))))
-   `(link ((,class (:foreground ,const :underline t))))
+   `(link ((,class (:foreground ,muted
+                    :underline (:color ,muted :style line)))))
    `(org-code ((,class (:foreground ,fg-dim))))
    `(org-hide ((,class (:foreground ,const))))
    `(org-level-1 ((,class (:bold t :foreground ,func :height 1.1))))
@@ -173,7 +206,8 @@
    `(org-level-4 ((,class (:bold nil :foreground ,keyword))))
    `(org-date ((,class (:underline t :foreground ,var))))
    `(org-footnote  ((,class (:underline t :foreground ,const))))
-   `(org-link ((,class (:underline t :foreground ,type ))))
+   `(org-link ((,class (:foreground ,muted
+                        :underline (:color ,muted :style line)))))
    `(org-special-keyword ((,class (:foreground ,func))))
    `(org-block ((,class (:foreground ,fg-bright))))
    `(org-quote ((,class (:inherit org-block :slant italic))))
@@ -378,7 +412,38 @@
    `(web-mode-html-tag-face ((,class (:foreground ,builtin))))
    ;; tab bar
    `(tab-bar ((,class (:background ,bg-dark-special))))
-   `(tab-line ((,class (:background ,bg-dark-special))))
+   `(tab-line ((,class (:background ,bg-dark))))
+   ;; Overline provides the 1px top border.  Box uses the tab's own bg so it
+   ;; acts as invisible padding — no colored top/bottom thick band.
+   ;; The border-colored tab-line-separator provides left/right dividers.
+   ;; Box and underline pixel sizes are rescaled by
+   ;; `my/tab-line--apply-zed-faces' in config.el; only colors matter here.
+   `(tab-line-tab
+     ((,class (:inherit tab-line
+               :foreground ,fg :background ,bg-dark
+               :overline ,polar-night-border
+               :underline (:color ,polar-night-border :style line :position -8)
+               :box (:line-width (1 . 8) :color ,bg-dark)))))
+   `(tab-line-tab-inactive
+     ((,class (:inherit tab-line-tab
+               :foreground ,fg :background ,bg-dark
+               :overline ,polar-night-border
+               :underline (:color ,polar-night-border :style line :position -8)
+               :box (:line-width (1 . 8) :color ,bg-dark)))))
+   `(tab-line-tab-current
+     ((,class (:inherit tab-line-tab
+               :foreground ,fg-bright :background ,bg
+               :overline ,polar-night-border
+               :underline nil
+               :box (:line-width (1 . 8) :color ,bg)))))
+   `(tab-line-highlight
+     ((,class (:inherit tab-line-tab
+               :foreground ,fg-bright :background ,bg-light
+               :overline ,polar-night-border
+               :underline (:color ,polar-night-border :style line :position -8)
+               :box (:line-width (1 . 8) :color ,bg-light)))))
+   `(my/tab-line-separator
+     ((,class (:background ,polar-night-border :foreground ,polar-night-border))))
    ;;
   ;;
    `(centaur-tabs-default             ((,class (:background ,bg-dark))))
