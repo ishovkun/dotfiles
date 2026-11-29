@@ -706,6 +706,11 @@ instead."
                   (inactive-c (face-attribute 'tab-line-tab :background nil t))
                   (current-c (face-attribute 'tab-line-tab-current :background nil t))
                   (hover-c (face-attribute 'tab-line-highlight :background nil t)))
+              ;; A daemon with no GUI frame yet reports colors as
+              ;; `unspecified'; passing that to :underline signals an error
+              ;; and would abort the rest of config.el at startup.  The hook
+              ;; runs again once a graphical frame exists.
+              (when (cl-every #'stringp (list border-c inactive-c current-c hover-c))
               (dolist (face '(tab-line-tab tab-line-tab-inactive))
                 (set-face-attribute face nil
                                     :box `(:line-width (1 . ,box-pad) :color ,inactive-c)
@@ -718,7 +723,7 @@ instead."
                                   :underline `(:color ,border-c :style line :position ,box-pad-))
               (set-face-attribute 'my/tab-line-separator nil
                                   :background border-c
-                                  :foreground border-c)))
+                                  :foreground border-c))))
         (cl-labels
             ((theme-color (face attribute fallback)
                (let ((value (face-attribute face attribute nil t)))
@@ -1011,6 +1016,9 @@ Chat takes precedence over Popup, and Popup over Terminal."
   (my/tab-line--apply-zed-faces)
   (add-hook 'doom-load-theme-hook #'my/tab-line--apply-zed-faces 100)
   (add-hook 'enable-theme-functions #'my/tab-line--apply-zed-faces 100)
+  ;; The daemon starts frameless, so the first styling pass above is skipped;
+  ;; redo it once a graphical client frame exists.
+  (add-hook 'server-after-make-frame-hook #'my/tab-line--apply-zed-faces 100)
   (my/global-tab-line-mode 1))
 
 (use-package! breadcrumb
@@ -1318,7 +1326,8 @@ Chat takes precedence over Popup, and Popup over Terminal."
 (add-to-list 'custom-theme-load-path "~/.doom.d/themes/")
 ;; (load-theme 'one-dark t)
 ;; (load-theme 'nord t)
-(load-theme 'doom-nord-aurora-mod t)
+;; (load-theme 'doom-nord-aurora-mod t)
+(load-theme 'catppuccin t)
 ;; (load-theme 'wilmersdorf t)
 
 
