@@ -168,6 +168,15 @@ settings.theme = `
   /* --violet: #9C91E4; */
   /* --cyan: #66D9EF; */
 }
+/* Firefox paints an opaque canvas behind an iframe whose color-scheme differs
+   from the embedding page. Dark Reader sets the page to dark, so the
+   full-viewport Surfingkeys frame went solid white. Match it. */
+:root {
+  color-scheme: dark !important;
+}
+html, body {
+  background: transparent !important;
+}
 /* ---------- Generic ---------- */
 .sk_theme {
 background: var(--bg);
