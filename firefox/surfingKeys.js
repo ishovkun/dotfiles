@@ -44,6 +44,7 @@ api.addSearchAlias('s', 'Scholar', 'https://scholar.google.com/scholar?hl=en&as_
 api.addSearchAlias('sl', 'Stanford Libs', 'https://library.stanford.edu/all/?q=');
 api.addSearchAlias('cnp', 'MyHub People Search', 'https://slb001.sharepoint.com/_layouts/15/search.aspx/people?q=');
 api.addSearchAlias('nv', 'Glean Search', 'https://nvidia.glean.com/search?q=');
+api.addSearchAlias('li', 'LinkedIn', 'https://www.linkedin.com/search/results/all/?origin=GLOBAL_SEARCH_HEADER&keywords=');
 
 // omnibar
 api.cmap('<Ctrl-j>', '<Ctrl-n>');
