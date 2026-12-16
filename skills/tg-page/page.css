@@ -1,0 +1,41 @@
+:root {
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --rule: #d1d9e0;
+  --code-bg: #f6f8fa; --link: #0969da; --quote: #57606a; --row: #f6f8fa;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --rule: #30363d;
+    --code-bg: #161b22; --link: #4493f8; --quote: #9198a1; --row: #161b22;
+  }
+}
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 46rem; padding: 1.1rem 1rem 3rem;
+  background: var(--bg); color: var(--fg);
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow-wrap: break-word;
+}
+header#title-block-header { margin-bottom: 1.2rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 1.6em 0 0.5em; }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.3rem; border-bottom: 1px solid var(--rule); padding-bottom: .25em; }
+h3 { font-size: 1.1rem; } h4 { font-size: 1rem; }
+h1.title { margin-top: .2em; }
+p.subtitle, p.author, p.date { color: var(--muted); margin: .2em 0; }
+p, ul, ol, blockquote, table, pre, figure { margin: 0 0 1em; }
+li { margin: .2em 0; }
+a { color: var(--link); text-decoration: none; }
+img, svg, video { max-width: 100%; height: auto; }
+figure { margin-left: 0; margin-right: 0; text-align: center; }
+figcaption { color: var(--muted); font-size: .9rem; margin-top: .3em; }
+blockquote { border-left: 4px solid var(--rule); color: var(--quote); margin-left: 0; padding: 0 0 0 .9em; }
+code { font: .88em/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); border-radius: 4px; padding: .12em .3em; }
+pre { background: var(--code-bg); border-radius: 6px; padding: .75em .9em; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: .82rem; }
+table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; font-size: .92rem; }
+th, td { border: 1px solid var(--rule); padding: .35em .6em; vertical-align: top; }
+th { background: var(--row); text-align: left; }
+tbody tr:nth-child(even) { background: var(--row); }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2em 0; }
+math[display="block"] { overflow-x: auto; overflow-y: hidden; padding: .2em 0; }
+nav#TOC { font-size: .95rem; border: 1px solid var(--rule); border-radius: 6px; padding: .4em 1em; margin-bottom: 1.5em; }
+nav#TOC ul { padding-left: 1.1em; }
