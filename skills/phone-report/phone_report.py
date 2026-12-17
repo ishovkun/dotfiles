@@ -2,8 +2,8 @@
 """Turn a Markdown file into one self-contained HTML page and send it to
 Igor's Telegram through the bot Bridge already uses.
 
-    tg_page.py NOTES.md [--title T] [--toc] [--to auto|general] [--out PAGE.html] [--no-send]
-    tg_page.py PAGE.html            (an existing HTML file is sent as is)
+    phone_report.py NOTES.md [--title T] [--toc] [--to auto|general] [--out PAGE.html] [--no-send]
+    phone_report.py PAGE.html            (an existing HTML file is sent as is)
 
 Images, CSS and math are embedded, so the page opens on the phone with no
 network. The bot token is read from Bridge's Telegram config and passed to
@@ -29,7 +29,7 @@ DOC_LIMIT = 50 << 20  # Bot API upload limit for documents
 
 
 def die(msg: str) -> NoReturn:
-    print(f"tg-page: {msg}", file=sys.stderr)
+    print(f"phone-report: {msg}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -156,7 +156,7 @@ def main():
     if src.suffix.lower() in (".html", ".htm"):
         page = src
     else:
-        out = a.out.expanduser().resolve() if a.out else Path(tempfile.mkdtemp(prefix="tg-page-")) / (src.stem + ".html")
+        out = a.out.expanduser().resolve() if a.out else Path(tempfile.mkdtemp(prefix="phone-report-")) / (src.stem + ".html")
         build(src, out, a.title, a.toc)
         page = out
     if a.no_send:

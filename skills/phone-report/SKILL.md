@@ -1,9 +1,9 @@
 ---
-name: tg-page
-description: Send the user a Markdown write-up (with its images, tables, code and math) as one self-contained HTML page to their Telegram, readable on the phone. Use when invoked as /tg-page, or when asked to send, push or share a .md file, report, notes or figures to Telegram or "to my phone".
+name: phone-report
+description: Send the user a Markdown write-up (with its images, tables, code and math) as one self-contained HTML page to their Telegram, readable on the phone. Use when invoked as /phone-report, or when asked to send, push or share a .md file, report, notes or figures to Telegram or "to my phone".
 ---
 
-# Page to Telegram
+# Phone report
 
 The user reads on the phone. Markdown inside Telegram messages is unreadable
 and a bare .md loses its images, so send one HTML file with everything
@@ -12,7 +12,7 @@ embedded. Tapping it in Telegram opens it formatted, with pictures, offline.
 ## Send
 
 ```sh
-python3 ~/dotfiles/skills/tg-page/tg_page.py PATH.md [--title "T"] [--toc] [--caption "one line"]
+python3 ~/dotfiles/skills/phone-report/phone_report.py PATH.md [--title "T"] [--toc] [--caption "one line"]
 ```
 
 - PATH can also be an existing .html file; it is sent as is.
