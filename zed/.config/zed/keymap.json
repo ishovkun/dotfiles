@@ -170,6 +170,8 @@
       "space r": "projects::OpenRemote",
       "space p p": "projects::OpenRecent",
       "space p a": "workspace::Open",
+      // Popup text search across the project, results update as you type
+      "space p s": "text_finder::Toggle",
       "space p r": "editor::Rename",
       "space p t": "zed::OpenProjectTasks",
       "space p d": "debugger::OpenProjectDebugTasks",
@@ -266,7 +268,8 @@
       "space q f": "workspace::CloseWindow",
       "space w v": "pane::SplitVertical",
       "space w s": "pane::SplitHorizontal",
-      "space p s": "project_symbols::Toggle",
+      // "space p s" is the popup text search, in the VimControl block above
+      "space p S": "project_symbols::Toggle",
       "space p ,": "zed::OpenProjectSettingsFile",
       "space t t": "editor::ToggleTabBar",
       "space t d": "editor::ToggleInlineDiagnostics",
