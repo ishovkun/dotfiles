@@ -284,11 +284,11 @@
       ">": "vim::Indent",
       "=": "vim::AutoIndent",
       "<": "editor::Outdent",
-      "-": "project_panel::ToggleFocus",
-      // "-": [
-      //   "task::Spawn",
-      //   { "task_name": "File Manager", "reveal_target": "center" }
-      // ],
+      // nnn in the editor area, on the current file (task in tasks.json)
+      "-": [
+        "task::Spawn",
+        { "task_name": "File Manager", "reveal_target": "center" }
+      ],
       "space o g": [
         "task::Spawn",
         { "task_name": "gitu", "reveal_target": "center" },

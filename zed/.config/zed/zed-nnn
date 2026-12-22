@@ -1,0 +1,25 @@
+#!/bin/zsh
+# nnn as an in-pane file manager for Zed (bound to "-" in vim normal mode).
+#
+# Starts in the directory of the file being edited (or the worktree root),
+# with the cursor on that file. Enter on a file opens it in the current Zed
+# window and quits nnn, so the task's terminal tab closes. Bookmarks, colors
+# and plugins match the zsh `n` function.
+set -u
+
+start="${1:-$PWD}"
+[[ -e "$start" ]] || start="$PWD"
+
+export NNN_BMS='D:~/Downloads;h:~/;b:~/build;d:~/dev;s:~/dockerfs/'
+export NNN_COLORS="2136"
+export NNN_PLUG='f:finder;o:fzopen;p:preview-tui;d:diffs;t:nmount;v:imgview'
+
+# -p -: print picked files to stdout instead of opening them, then quit.
+# -o:   only Enter opens (picks) a file; l/right just enters directories.
+picked=$(nnn -o -p - "$start") || exit 0
+[[ -n "$picked" ]] || exit 0
+
+zed_cli=/Applications/Zed.app/Contents/MacOS/cli
+print -r -- "$picked" | while IFS= read -r f; do
+  [[ -n "$f" ]] && "$zed_cli" --existing "$f"
+done
