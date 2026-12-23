@@ -2575,21 +2575,24 @@ is included in the measurement."
     "Return non-nil when TEXT is injected session setup, not a user prompt."
     (string-match-p
      (rx string-start
-         "<"
-         (or "recommended_plugins"
-             "environment_context"
-             "permissions instructions"
-             "apps_instructions"
-             "plugins_instructions"
-             "skills_instructions"
-             "system-reminder"
-             "ide_opened_file"
-             "local-command-caveat"
-             "local-command-stdout"
-             "local-command-stderr"
-             "command-name"
-             "command-message")
-         ">")
+         (or (seq "<"
+                  (or "recommended_plugins"
+                      "environment_context"
+                      "permissions instructions"
+                      "apps_instructions"
+                      "plugins_instructions"
+                      "skills_instructions"
+                      "system-reminder"
+                      "ide_opened_file"
+                      "local-command-caveat"
+                      "local-command-stdout"
+                      "local-command-stderr"
+                      "command-name"
+                      "command-message")
+                  ">")
+             ;; Codex injects the project's AGENTS.md as the first "user"
+             ;; message, e.g. "# AGENTS.md instructions for /path <INSTRUCTIONS>".
+             (seq "# AGENTS.md instructions")))
      text))
 
   (defun my/agent-shell--history-message-text (payload)
@@ -2739,12 +2742,117 @@ the database or its write-ahead log changes."
                               (if local-title 'emacs 'zed))))
       copy))
 
+  (defconst my/agent-shell--tail-read-size (* 512 1024)
+    "Bytes read from the end of a transcript to find the last user message.")
+
+  (defun my/agent-shell--last-user-time (file config-id)
+    "Return the time of the last message the user typed in transcript FILE.
+
+Only the last `my/agent-shell--tail-read-size' bytes are read, so this stays
+cheap on multi-gigabyte transcripts.  Returns nil when the tail holds no user
+message, and the caller falls back to the file's modification time.  Using
+this instead of the file time keeps background agent work from reordering
+the picker."
+    (let ((size (file-attribute-size (file-attributes file))))
+      (when (and size (> size 0))
+        (condition-case nil
+            (with-temp-buffer
+              (insert-file-contents
+               file nil (max 0 (- size my/agent-shell--tail-read-size)) size)
+              (goto-char (point-max))
+              (catch 'found
+                (while (zerop (forward-line -1))
+                  (let ((line (buffer-substring-no-properties
+                               (line-beginning-position) (line-end-position))))
+                    ;; Cheap substring checks before parsing JSON.
+                    (when (if (eq config-id 'codex)
+                              (string-search "\"role\":\"user\"" line)
+                            (and (string-search "\"type\":\"user\"" line)
+                                 (not (string-search "\"tool_result\"" line))))
+                      (when-let* ((record
+                                   (condition-case nil
+                                       (json-parse-string
+                                        line :object-type 'alist
+                                        :array-type 'list :null-object nil
+                                        :false-object nil)
+                                     (error nil)))
+                                  (stamp (map-elt record 'timestamp))
+                                  (text
+                                   (if (eq config-id 'codex)
+                                       (my/agent-shell--history-message-text
+                                        (map-elt record 'payload))
+                                     (and (not (map-elt record 'isMeta))
+                                          (my/agent-shell--claude-clean-title
+                                           (my/agent-shell--claude-message-text
+                                            (map-elt record 'message)))))))
+                        (unless (my/agent-shell--history-preamble-p text)
+                          (throw 'found
+                                 (condition-case nil
+                                     (date-to-time stamp)
+                                   (error nil))))))))
+                nil))
+          (error nil)))))
+
+  ;; Claude transcripts don't record which client started them.  Remember the
+  ;; ids of sessions this Emacs started or resumed, so the picker can tell
+  ;; them apart from Claude sessions run in Zed or a terminal.
+  (defconst my/agent-shell--emacs-sessions-file
+    (expand-file-name "agent-shell-emacs-sessions.el" doom-cache-dir))
+  (defvar my/agent-shell--emacs-sessions nil)
+  (defvar my/agent-shell--emacs-sessions-loaded nil)
+
+  (defun my/agent-shell--load-emacs-sessions ()
+    "Load the set of session ids started from Emacs, once."
+    (unless my/agent-shell--emacs-sessions-loaded
+      (setq my/agent-shell--emacs-sessions-loaded t)
+      (when (file-readable-p my/agent-shell--emacs-sessions-file)
+        (condition-case nil
+            (with-temp-buffer
+              (insert-file-contents my/agent-shell--emacs-sessions-file)
+              (let ((value (read (current-buffer))))
+                (when (listp value)
+                  (setq my/agent-shell--emacs-sessions value))))
+          (error nil))))
+    my/agent-shell--emacs-sessions)
+
+  (defun my/agent-shell--emacs-session-p (session-id)
+    "Return non-nil when SESSION-ID was started or resumed from Emacs."
+    (and session-id
+         (member session-id (my/agent-shell--load-emacs-sessions))))
+
+  (defun my/agent-shell--remember-emacs-session (&rest _)
+    "Record the current Agent Shell's session id as started from Emacs."
+    (when-let ((session-id (map-nested-elt agent-shell--state
+                                           '(:session :id))))
+      (unless (my/agent-shell--emacs-session-p session-id)
+        (push session-id my/agent-shell--emacs-sessions)
+        (let ((coding-system-for-write 'utf-8-unix))
+          (make-directory (file-name-directory
+                           my/agent-shell--emacs-sessions-file) t)
+          (with-temp-file my/agent-shell--emacs-sessions-file
+            (insert ";; Agent session ids started from Emacs.\n")
+            (prin1 my/agent-shell--emacs-sessions (current-buffer))
+            (insert "\n"))))))
+
+  (defun my/agent-shell--subscribe-emacs-session-record ()
+    "Record this shell's session id once the agent assigns it."
+    (agent-shell-subscribe-to
+     :shell-buffer (current-buffer)
+     :event 'init-finished
+     :on-event #'my/agent-shell--remember-emacs-session))
+
+  (add-hook 'agent-shell-mode-hook
+            #'my/agent-shell--subscribe-emacs-session-record)
+  (dolist (shell-buffer (agent-shell-buffers))
+    (with-current-buffer shell-buffer
+      (my/agent-shell--remember-emacs-session)))
+
   (defun my/agent-shell--parse-history-file (file)
     "Return popup metadata from Codex history FILE.
 
 Only the beginning of FILE is inspected, stopping after session metadata and
 the first real user prompt.  Internal subagent sessions are excluded."
-    (let (id cwd created title ignored)
+    (let (id cwd created title ignored originator)
       (condition-case nil
           (with-temp-buffer
             (insert-file-contents
@@ -2776,7 +2884,8 @@ the first real user prompt.  Internal subagent sessions are excluded."
                                      (map-elt payload 'session_id)
                                      (map-elt payload 'sessionId))
                               cwd (map-elt payload 'cwd)
-                              created (map-elt payload 'timestamp)))))
+                              created (map-elt payload 'timestamp)
+                              originator (map-elt payload 'originator)))))
                    ((and (equal type "response_item")
                          (equal (map-elt payload 'type) "message")
                          (equal (map-elt payload 'role) "user"))
@@ -2796,12 +2905,14 @@ the first real user prompt.  Internal subagent sessions are excluded."
                 :id id
                 :cwd (file-name-as-directory (expand-file-name cwd))
                 :title (or title "Untitled conversation")
-                :time (or modified
+                :time (or (my/agent-shell--last-user-time file 'codex)
+                          modified
                           (and created
                                (condition-case nil
                                    (date-to-time created)
                                  (error nil)))
                           '(0 0 0 0))
+                :origin (if (equal originator "agent-shell") 'emacs 'other)
                 :config-id 'codex
                 :file file)))))
 
@@ -2899,12 +3010,18 @@ the first real user prompt.  Internal subagent sessions are excluded."
                   :id id
                   :cwd (file-name-as-directory (expand-file-name cwd))
                   :title (or title "Untitled conversation")
-                  :time (or modified
+                  :time (or (my/agent-shell--last-user-time file 'claude-code)
+                            modified
                             (and created
                                  (condition-case nil
                                      (date-to-time created)
                                    (error nil)))
                             '(0 0 0 0))
+                  ;; Claude transcripts don't say which client started them,
+                  ;; so Emacs records its own sessions (see
+                  ;; `my/agent-shell--remember-emacs-session').
+                  :origin (if (my/agent-shell--emacs-session-p id)
+                              'emacs 'other)
                   :config-id 'claude-code
                   :file file))))))
 
@@ -2976,6 +3093,78 @@ the first real user prompt.  Internal subagent sessions are excluded."
                (lambda (entry)
                  (member (plist-get entry :id) live-ids))
                history))))
+
+  ;; What the picker shows.  The default view is Emacs-started conversations
+  ;; in the current project (all its git worktrees count as one project);
+  ;; M-a in the picker widens it to every conversation on this machine.
+  (defvar my/agent-shell--picker-show-all nil
+    "Non-nil while the conversation picker shows every conversation.")
+  (defvar my/agent-shell--picker-project-roots nil
+    "Directories of the project the picker was opened from, or nil.")
+
+  (defun my/agent-shell--junk-directory-p (directory)
+    "Return non-nil for throwaway agent scratch DIRECTORY."
+    (string-match-p
+     (rx (or "/scratchpad/" "/private/tmp/" "/private/var/folders/"
+             (seq bos "/tmp/") (seq bos "/var/folders/")))
+     (file-name-as-directory (expand-file-name directory))))
+
+  (defun my/agent-shell--git-worktree-roots (directory)
+    "Return roots of every git worktree of the repository holding DIRECTORY.
+
+Several checkouts of one repository, such as split-PR worktrees, count as one
+project.  Falls back to the project root, or nil outside any project."
+    (let* ((default-directory (file-name-as-directory directory))
+           (git-roots
+            (ignore-errors
+              (with-temp-buffer
+                (when (zerop (process-file "git" nil t nil
+                                           "worktree" "list" "--porcelain"))
+                  (let (roots)
+                    (goto-char (point-min))
+                    (while (re-search-forward "^worktree \\(.+\\)$" nil t)
+                      (push (file-name-as-directory
+                             (expand-file-name (match-string 1)))
+                            roots))
+                    roots))))))
+      (or git-roots
+          (when-let ((project (project-current nil directory)))
+            (list (file-name-as-directory
+                   (expand-file-name (project-root project))))))))
+
+  (defun my/agent-shell--entry-in-roots-p (entry roots)
+    "Return non-nil when ENTRY's directory lies in one of ROOTS."
+    (let ((cwd (file-name-as-directory (expand-file-name (plist-get entry :cwd)))))
+      (seq-some (lambda (root) (string-prefix-p root cwd)) roots)))
+
+  (defun my/agent-shell--visible-entries (entries)
+    "Filter ENTRIES for the picker's current view.
+
+Junk scratch sessions are always hidden.  Live shells always stay.  Unless
+showing everything, history is limited to Emacs-started conversations in the
+current project."
+    (seq-filter
+     (lambda (entry)
+       (or (eq (plist-get entry :kind) 'live)
+           (and (not (my/agent-shell--junk-directory-p (plist-get entry :cwd)))
+                (or my/agent-shell--picker-show-all
+                    (and (eq (plist-get entry :origin) 'emacs)
+                         (or (null my/agent-shell--picker-project-roots)
+                             (my/agent-shell--entry-in-roots-p
+                              entry my/agent-shell--picker-project-roots)))))))
+     entries))
+
+  (defun my/agent-shell--picker-prompt ()
+    "Return the picker prompt describing the current view."
+    (cond
+     (my/agent-shell--picker-show-all
+      "Conversations [all] (M-a: this project): ")
+     (my/agent-shell--picker-project-roots
+      (format "Conversations [%s, Emacs] (M-a: all): "
+              (file-name-nondirectory
+               (directory-file-name
+                (car (last my/agent-shell--picker-project-roots))))))
+     (t "Conversations [Emacs] (M-a: all): ")))
 
   (defun my/agent-shell--popup-path (directory)
     "Return DIRECTORY in a compact but unambiguous popup form."
@@ -3258,23 +3447,72 @@ survives the agent's own later naming."
                 (agent-shell-viewport--buffer :shell-buffer shell-buffer))
            shell-buffer))))
 
-  (defun my/agent-shell--select-conversation ()
-    "Resume a conversation, or start a fresh named one, from one global popup."
-    (let* ((entries (my/agent-shell--conversation-entries))
-           (choices (cons (cons my/agent-shell--new-conversation-choice
-                                '(:kind new))
-                          (my/agent-shell--conversation-choices entries)))
+  (defun my/agent-shell--picker-choices ()
+    "Return (LABEL . ENTRY) pairs for the picker's current view."
+    (let ((entries (my/agent-shell--visible-entries
+                    (my/agent-shell--conversation-entries))))
+      (cons (cons my/agent-shell--new-conversation-choice '(:kind new))
+            (and entries (my/agent-shell--conversation-choices entries)))))
+
+  (defun my/agent-shell--picker-context-directory ()
+    "Return the directory whose project the picker should default to.
+
+In an Agent Shell buffer that is the shell's own directory, otherwise the
+current buffer's file or directory."
+    (or (and (fboundp 'my/agent-shell--prompt-buffer-p)
+             (fboundp 'my/agent-shell--context-shell-buffer)
+             (my/agent-shell--prompt-buffer-p)
+             (when-let ((shell (my/agent-shell--context-shell-buffer t)))
+               (buffer-local-value 'default-directory shell)))
+        (and buffer-file-name (file-name-directory buffer-file-name))
+        default-directory))
+
+  (defun my/agent-shell-picker-toggle-scope ()
+    "Switch the open conversation picker between this project and everything.
+
+Ivy has no supported way to swap a static collection in place, so quit the
+picker and reopen it in the other scope, keeping the typed query."
+    (interactive)
+    (let ((query ivy-text)
+          (show-all (not my/agent-shell--picker-show-all)))
+      (ivy-quit-and-run
+        (my/agent-shell--select-conversation
+         :show-all show-all :initial-input query))))
+
+  (defvar my/agent-shell-picker-map
+    (let ((map (make-sparse-keymap)))
+      (define-key map (kbd "M-a") #'my/agent-shell-picker-toggle-scope)
+      map)
+    "Extra keys active in the conversation picker.")
+
+  (cl-defun my/agent-shell--select-conversation (&key show-all initial-input)
+    "Resume a conversation, or start a fresh named one, from one popup.
+
+By default it lists live shells plus conversations started from Emacs in the
+current project, where every git worktree of the repository counts.  M-a
+widens the list to every conversation on this machine and back.  SHOW-ALL
+opens it widened; INITIAL-INPUT pre-fills the query."
+    (setq my/agent-shell--picker-show-all show-all)
+    ;; Keep the project of the original buffer when M-a reopens the picker.
+    (unless initial-input
+      (setq my/agent-shell--picker-project-roots
+            (my/agent-shell--git-worktree-roots
+             (my/agent-shell--picker-context-directory))))
+    (let* ((choices (my/agent-shell--picker-choices))
            (labels (mapcar #'car choices)))
       (setq my/agent-shell--active-conversation-choices choices)
       (if (fboundp 'ivy-read)
-          (ivy-read "Conversations: " labels
+          (ivy-read (my/agent-shell--picker-prompt) labels
                     :require-match t
                     :sort nil
+                    :initial-input initial-input
+                    :keymap my/agent-shell-picker-map
                     :history 'my/agent-shell-conversation-history
                     :caller 'my/agent-shell-conversations
                     :action #'my/agent-shell--open-popup-choice)
         (my/agent-shell--open-popup-choice
-         (completing-read "Conversations: " labels nil t)))))
+         (completing-read (my/agent-shell--picker-prompt) labels nil t
+                          initial-input)))))
 
   (when (fboundp 'ivy-add-actions)
     (ivy-add-actions
