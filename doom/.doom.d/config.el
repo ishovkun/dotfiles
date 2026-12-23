@@ -2441,9 +2441,21 @@ is included in the measurement."
        (my/tab-line--chat-buffer-p (window-buffer window)))
      (window-list nil 'nomini)))
 
+  (defun my/agent-shell--editing-windows (&optional frame)
+    "Return FRAME's real editing windows, without the frame status row."
+    (seq-remove
+     (lambda (window)
+       (window-parameter window 'ishovkun-frame-status-window))
+     (window-list frame 'nomini)))
+
   (defun my/agent-shell--window-layout (window)
-    "Describe WINDOW's split side and size for later recreation."
-    (when-let ((parent (window-parent window)))
+    "Describe WINDOW's split side and size for later recreation.
+
+Returns nil when WINDOW is the only editing window: the frame status row is a
+sibling window, but a chat filling the frame above it is not a split."
+    (when-let ((parent (and (cdr (my/agent-shell--editing-windows
+                                  (window-frame window)))
+                            (window-parent window))))
       (let* ((horizontal (window-combination-p parent t))
              (before (window-prev-sibling window))
              (after (window-next-sibling window))
@@ -2476,10 +2488,10 @@ is included in the measurement."
     (when (my/tab-line--chat-buffer-p)
       (setq my/agent-shell-last-chat-buffer (current-buffer)
             my/agent-shell-last-chat-window (selected-window))
-      (unless (one-window-p t)
-        (when-let ((layout
-                    (my/agent-shell--window-layout (selected-window))))
-          (setq my/agent-shell-chat-layout layout)))))
+      ;; Only a real split is a position worth restoring.
+      (when-let ((layout
+                  (my/agent-shell--window-layout (selected-window))))
+        (setq my/agent-shell-chat-layout layout))))
 
   (defun my/agent-shell--fallback-chat-buffer ()
     "Return the most recently used live Agent Shell conversation."
@@ -2506,26 +2518,35 @@ reusing it would replace the user's buffer with the chat."
          (window-parent window)
          (not (window-parameter window 'ishovkun-frame-status-window))))
 
+  (defun my/agent-shell--geometry-side (window)
+    "Pick a split side for a chat next to WINDOW from its shape.
+
+Side by side when WINDOW is wide enough for two readable columns (judged in
+pixels, so tall narrow monitors split top and bottom), otherwise below."
+    (let ((width (window-pixel-width window))
+          (height (window-pixel-height window))
+          (min-columns (* 2 80 (frame-char-width (window-frame window)))))
+      (if (and (>= width min-columns) (>= width height))
+          'right
+        'below)))
+
   (defun my/agent-shell--split-for-chat (origin)
     "Split ORIGIN for a chat pane; return the new window or nil.
 
-Uses the remembered side and size when they still fit, otherwise a
-right-hand panel about 40% of the frame wide."
+Reuses the last real position of a chat pane (side and size).  Without one,
+the side comes from ORIGIN's shape and the pane takes about 40% of it."
     (let* ((layout my/agent-shell-chat-layout)
-           ;; A chat pane goes to the side; a remembered above/below split
-           ;; came from an accidental full-height chat.
-           (side (if (memq (plist-get layout :side) '(left right))
-                     (plist-get layout :side)
-                   'right))
-           (available (window-total-width origin))
-           ;; Only a remembered side-panel width is reused; a height from an
-           ;; above/below split means nothing here.
-           (size (and (memq (plist-get layout :side) '(left right))
-                      (plist-get layout :size))))
-      ;; A remembered size from a full-frame chat would leave nothing for
-      ;; the user's buffer.  Fall back to a 40% side panel.
+           (side (or (plist-get layout :side)
+                     (my/agent-shell--geometry-side origin)))
+           (horizontal (memq side '(left right)))
+           (available (if horizontal
+                          (window-total-width origin)
+                        (window-total-height origin)))
+           (size (plist-get layout :size)))
+      ;; A remembered size that no longer fits, e.g. from a bigger frame,
+      ;; would leave nothing for the user's buffer.
       (unless (and size (< size (* 0.8 available)))
-        (setq size (max 60 (round (* 0.4 available)))))
+        (setq size (max (if horizontal 60 12) (round (* 0.4 available)))))
       (condition-case nil
           (split-window origin (- size) side)
         (error nil))))
