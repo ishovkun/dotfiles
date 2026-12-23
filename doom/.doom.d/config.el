@@ -2494,33 +2494,69 @@ is included in the measurement."
                     :shell-buffer shell-buffer :existing-only t))
               shell-buffer))))
 
+  (defun my/agent-shell--usable-chat-window-p (window origin)
+    "Return non-nil when WINDOW can take a chat without hiding ORIGIN's work.
+
+The remembered chat pane only counts while it is a real split.  Once it is
+the only editing window, or it is the window the user is working in,
+reusing it would replace the user's buffer with the chat."
+    (and (window-live-p window)
+         (not (eq window origin))
+         (eq (window-frame window) (window-frame origin))
+         (window-parent window)
+         (not (window-parameter window 'ishovkun-frame-status-window))))
+
+  (defun my/agent-shell--split-for-chat (origin)
+    "Split ORIGIN for a chat pane; return the new window or nil.
+
+Uses the remembered side and size when they still fit, otherwise a
+right-hand panel about 40% of the frame wide."
+    (let* ((layout my/agent-shell-chat-layout)
+           ;; A chat pane goes to the side; a remembered above/below split
+           ;; came from an accidental full-height chat.
+           (side (if (memq (plist-get layout :side) '(left right))
+                     (plist-get layout :side)
+                   'right))
+           (available (window-total-width origin))
+           ;; Only a remembered side-panel width is reused; a height from an
+           ;; above/below split means nothing here.
+           (size (and (memq (plist-get layout :side) '(left right))
+                      (plist-get layout :size))))
+      ;; A remembered size from a full-frame chat would leave nothing for
+      ;; the user's buffer.  Fall back to a 40% side panel.
+      (unless (and size (< size (* 0.8 available)))
+        (setq size (max 60 (round (* 0.4 available)))))
+      (condition-case nil
+          (split-window origin (- size) side)
+        (error nil))))
+
   (defun my/agent-shell--show-chat-buffer (buffer)
-    "Show BUFFER in its former chat window or recreate its former split."
+    "Show BUFFER in its chat pane beside the current window.
+
+Reuse the remembered chat pane when it is still a separate split.
+Otherwise open a new side panel, so the chat never replaces the buffer the
+user is working in."
     (let ((origin (selected-window)))
       (setq my/agent-shell-chat-return-buffer (window-buffer origin))
       (cond
-       ;; The former chat pane still exists but currently shows another buffer.
-       ((window-live-p my/agent-shell-last-chat-window)
+       ;; Already showing in this frame: just go there.
+       ((get-buffer-window buffer)
+        (select-window (get-buffer-window buffer)))
+       ;; The former chat pane is still a separate split: reuse it.
+       ((my/agent-shell--usable-chat-window-p
+         my/agent-shell-last-chat-window origin)
         (my/tab-line--select-buffer
          buffer my/agent-shell-last-chat-window)
         (select-window my/agent-shell-last-chat-window))
-       ;; Recreate a deleted chat pane with its last known orientation and size.
-       (my/agent-shell-chat-layout
-        (let* ((side (plist-get my/agent-shell-chat-layout :side))
-               (size (plist-get my/agent-shell-chat-layout :size))
-               (window
-                (condition-case nil
-                    (split-window origin (- size) side)
-                  (error nil))))
-          (if window
-              (progn
-                (set-window-buffer window buffer)
-                (setq my/agent-shell-last-chat-window window)
-                (select-window window))
-            (switch-to-buffer buffer))))
-       ;; With no remembered layout, use the current window.
+       ;; Open a side panel, recreating the former orientation and size.
        (t
-        (switch-to-buffer buffer)))))
+        (if-let ((window (my/agent-shell--split-for-chat origin)))
+            (progn
+              (set-window-buffer window buffer)
+              (setq my/agent-shell-last-chat-window window)
+              (select-window window))
+          ;; The frame is too small to split.
+          (switch-to-buffer buffer))))))
 
   (defun my/agent-shell--toggle-chat-window ()
     "Toggle the most recently used Agent Shell conversation window."
